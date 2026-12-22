@@ -4,7 +4,35 @@
     "architect": {
       "build": { "builder": "@angular/build:application", "options": {
         "browser": "src/main.ts", "polyfills": ["zone.js"], "tsConfig": "tsconfig.app.json", "styles": ["src/styles.scss"], "index": "src/index.html" },
-        "configurations": { "production": { "optimization": { "scripts": true, "styles": { "minify": true, "inlineCritical": false }, "fonts": false }, "budgets": [{ "type": "initial", "maximumWarning": "900kB", "maximumError": "2MB" }] }, "development": { "optimization": false, "sourceMap": true } },
+        "configurations": {
+          "production": {
+            "optimization": {
+              "scripts": true,
+              "styles": {
+                "minify": true,
+                "inlineCritical": false
+              },
+              "fonts": false
+            },
+            "budgets": [
+              {
+                "type": "initial",
+                "maximumWarning": "900kB",
+                "maximumError": "2MB"
+              }
+            ]
+          },
+          "development": {
+            "optimization": false,
+            "sourceMap": true,
+            "fileReplacements": [
+              {
+                "replace": "src/environments/environment.ts",
+                "with": "src/environments/environment.development.ts"
+              }
+            ]
+          }
+        },
         "defaultConfiguration": "production" },
       "serve": { "builder": "@angular/build:dev-server", "configurations": {
         "production": { "buildTarget": "bch-service-ui:build:production" }, "development": { "buildTarget": "bch-service-ui:build:development" } },

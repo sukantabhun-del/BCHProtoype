@@ -1,10 +1,20 @@
+
 from datetime import date, datetime
 from sqlalchemy import ForeignKey, String, Integer, Float, Date, DateTime, Boolean, Text, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 import os
+
 DB_URL = os.getenv("BCH_DB_URL", "sqlite:///./bch_demo_v3.db")
-engine = create_engine(DB_URL, connect_args={"check_same_thread": False})
+
+if DB_URL.startswith("postgres://"):
+    DB_URL = DB_URL.replace("postgres://", "postgresql+psycopg://", 1)
+elif DB_URL.startswith("postgresql://"):
+    DB_URL = DB_URL.replace("postgresql://", "postgresql+psycopg://", 1)
+
+connect_args = {"check_same_thread": False} if DB_URL.startswith("sqlite") else {}
+
+engine = create_engine(DB_URL, connect_args=connect_args)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 

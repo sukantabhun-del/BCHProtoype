@@ -1,6 +1,8 @@
-import { Injectable, inject, signal } from '@angular/core';
+
 import { HttpClient, HttpInterceptorFn } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { environment } from '../environments/environment';
 
 export type Role = 'ADMIN' | 'SERVICE_CENTER' | 'WORKER' | 'FARMER';
 export interface User { id: number; name: string; role: Role; subtitle: string }
@@ -23,10 +25,10 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 export class Api {
   private http = inject(HttpClient); private session = inject(Session); private router = inject(Router);
   toast = signal<{ text: string; err: boolean } | null>(null);
-  get<T>(url: string) { return this.http.get<T>('/api' + url); }
-  post<T>(url: string, body: unknown) { return this.http.post<T>('/api' + url, body); }
-  put<T>(url: string, body: unknown) { return this.http.put<T>('/api' + url, body); }
-  delete<T>(url: string) { return this.http.delete<T>('/api' + url); }
+  get<T>(url: string) { return this.http.get<T>(environment.apiUrl + url); }
+  post<T>(url: string, body: unknown) { return this.http.post<T>(environment.apiUrl + url, body); }
+  put<T>(url: string, body: unknown) { return this.http.put<T>(environment.apiUrl + url, body); }
+  delete<T>(url: string) { return this.http.delete<T>(environment.apiUrl + url); }
   notify(text: string, err = false) { this.toast.set({ text, err }); setTimeout(() => this.toast.set(null), 3500); }
   fail(e: { status?: number; error?: { detail?: unknown } }) {
     if (e.status === 401) { this.session.clear(); this.router.navigateByUrl('/login'); return; }
