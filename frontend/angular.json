@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json", "version": 1, "newProjectRoot": "projects",
+  "projects": { "bch-service-ui": { "projectType": "application", "root": "", "sourceRoot": "src", "prefix": "app",
+    "architect": {
+      "build": { "builder": "@angular/build:application", "options": {
+        "browser": "src/main.ts", "polyfills": ["zone.js"], "tsConfig": "tsconfig.app.json", "styles": ["src/styles.scss"], "index": "src/index.html" },
+        "configurations": { "production": { "optimization": { "scripts": true, "styles": { "minify": true, "inlineCritical": false }, "fonts": false }, "budgets": [{ "type": "initial", "maximumWarning": "900kB", "maximumError": "2MB" }] }, "development": { "optimization": false, "sourceMap": true } },
+        "defaultConfiguration": "production" },
+      "serve": { "builder": "@angular/build:dev-server", "configurations": {
+        "production": { "buildTarget": "bch-service-ui:build:production" }, "development": { "buildTarget": "bch-service-ui:build:development" } },
+        "defaultConfiguration": "development" } } } }
+}
