@@ -11,7 +11,7 @@ import { Api, HOME, ROLE_LABEL, Role, Session, User } from './api';
       <div class="card pad mt"><div class="row between"><div><h2>{{ g.title }}</h2><small class="mut">{{ g.note }}</small></div></div>
         <div class="acc">@for (u of byRole(g.role); track u.id) {
           <button class="btn" (click)="go(u)"><span class="av">{{ u.name[0] }}</span><span><b>{{ u.name }}</b><small>{{ u.subtitle }}</small></span></button>
-        } @empty { <p class="mut">Loading accounts. If this stays empty, check that the backend is running on port 8000.</p> }</div></div>
+        } @empty { <p class="mut">Loading accounts.</p> }</div></div>
     }
   </div>`,
   styles: [`.wrap2{max-width:900px;margin:40px auto;padding:0 20px}.top{display:flex;gap:16px;align-items:center}
