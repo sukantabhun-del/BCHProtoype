@@ -6,10 +6,11 @@ import { Api, Session, healthLabel, healthTone, label, statusTone } from './api'
 import { Case, CaseData } from './case';
 import { Icon } from './icon';
 import { Spark } from './spark';
+import { WhatsappChat } from './whatsapp-chat';
 
 interface Warr { verdict: string; start?: string; end?: string }
 interface Dev { id: number; serial: string; model: string; village: string; region: string; running: boolean; online: boolean; health: string; warranty: Warr }
-interface Tk { id: number; ref: string; category: string; status: string; created_at: string; station: string | null; technician: string | null; source: string }
+interface Tk { id: number; ref: string; category: string; status: string; created_at: string; station: string | null; technician: string | null; source: string; phone: string }
 interface Al { id: number; serial: string; ticket_id: number | null; severity: string; title: string; body: string; at: string; read: boolean }
 interface Pressure { state: string; bar: number | null; text: string }
 interface Tkd extends CaseData { ref: string; category: string; description: string; events: { text: string; at: string }[] }
@@ -23,14 +24,15 @@ const FRIENDLY: Record<string, string> = { NEW: 'Received', ASSIGNED: 'Service c
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 
 @Component({
-  selector: 'app-phone', imports: [Icon, FormsModule, Spark, Case, DatePipe],
+  selector: 'app-phone', imports: [Icon, FormsModule, Spark, Case, DatePipe, WhatsappChat],
   template: `
   <div class="stage">
+    <div class="mediums">@for (m of mediums; track m.k) { <button class="pick" [class.on]="medium() === m.k" (click)="medium.set(m.k)">{{ m.t }}</button> }</div>
     <div class="side"><h1>Farmer view</h1><p class="mut">How a farmer uses the app on a phone: control the pump, set schedules, check health, report problems and register a new pump. Pump readings and commands are simulated.</p>
       @if (v(); as v) { <label>Demo only: water at this pump</label>
         <select [ngModel]="v.water" (ngModelChange)="setWater($event)" aria-label="Simulated water condition"><option value="AUTO">From recent readings</option><option value="NORMAL">Normal water</option><option value="LOW">Low pressure</option><option value="NONE">No water (dry run)</option></select> }
       <button class="btn" style="margin-top:14px" (click)="out()">Switch user</button></div>
-    <div class="phone"><div class="notch"></div>
+    <div class="phone" [hidden]="medium() !== 'APP'"><div class="notch"></div>
       <div class="screen">
         <div class="body">
         @if (home(); as h) {
@@ -101,8 +103,9 @@ const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
               @for (x of [t]; track x.id) { <app-case [data]="x" role="FARMER" [phone]="true" (changed)="changed($event)" /> }
               <h3 class="sec">Updates</h3>@for (e of t.events; track $index) { <p style="padding:4px 0;font-size:13px">{{ e.text }}<br><small class="mut">{{ e.at | date:'d MMM, HH:mm' }}</small></p> }
             } @else {
-            <h3 class="sec" style="margin-top:0">Report a problem</h3><p class="mut" style="font-size:13px;margin-bottom:10px">For {{ v()?.serial }}. Choose how you want to contact BCH.</p>
-            <div class="row wrap" style="gap:10px">@for (c of chans; track c.k) { <button class="big" style="width:calc(50% - 5px);flex-direction:column;padding:18px 8px" (click)="report(c.k)" [disabled]="busy()"><app-icon [name]="c.i" [size]="26" />{{ c.t }}</button> }</div>
+            <h3 class="sec" style="margin-top:0">Report a problem</h3><p class="mut" style="font-size:13px;margin-bottom:10px">For {{ v()?.serial }}. Write it in your own words.</p>
+            <textarea [(ngModel)]="problem" placeholder="Describe the problem, for example: pani nahi aa raha" aria-label="Problem"></textarea>
+            <button class="btn pri" style="margin-top:8px;width:100%;justify-content:center" (click)="report()" [disabled]="busy() || problem.trim().length < 3">Submit complaint</button>
             <h3 class="sec">My tickets</h3>
             @for (t of h.tickets; track t.id) { <div class="tile" style="cursor:pointer" tabindex="0" (click)="openTicket(t.id)" (keydown.enter)="openTicket(t.id)"><div class="row between"><b>{{ t.ref }}</b><span [class]="'chip ' + tone(t.status)">{{ fr(t.status) }}</span></div>
               <p>{{ lbl(t.category) }}</p><small class="mut">{{ lbl(t.source) }}@if (t.station) {, {{ t.station }}}@if (t.technician) {, {{ t.technician }}}</small></div> }
@@ -130,6 +133,7 @@ const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
         @if (msg(); as m) { <div class="sheet">{{ m }}</div> }
       </div>
     </div>
+    @if (home(); as h) { @for (c of textChannels; track c) { <div [hidden]="medium() !== c"><app-whatsapp-chat [channel]="c" [pumps]="h.devices" (changed)="load()" /></div> } }
   </div>`
 })
 export class Phone implements OnDestroy {
@@ -138,7 +142,9 @@ export class Phone implements OnDestroy {
   pickDays = signal<string[]>(['MON', 'WED', 'FRI']); start = '06:00'; minutes = 45; mins = [15, 30, 45, 60, 90, 120]; dayList = DAYS;
   serial = ''; purchase = new Date().toISOString().slice(0, 10); village = ''; private timer: ReturnType<typeof setInterval> | null = null;
   lbl = label; tone = statusTone; ht = healthTone; hl = healthLabel; fr = (s: string) => FRIENDLY[s] ?? s;
-  chans = [{ k: 'WHATSAPP', t: 'WhatsApp', i: 'chat' }, { k: 'SMS', t: 'SMS', i: 'sms' }, { k: 'IVR', t: 'Call', i: 'phone' }, { k: 'VOICE', t: 'Voice note', i: 'mic' }];
+  problem = ''; medium = signal('APP');
+  mediums = [{ k: 'APP', t: 'App' }, { k: 'WHATSAPP', t: 'WhatsApp' }, { k: 'SMS', t: 'SMS' }, { k: 'IVR', t: 'IVR call' }];
+  textChannels = ['WHATSAPP', 'SMS', 'IVR'] as const;
   tabs: { k: Tab; t: string; i: string }[] = [{ k: 'pump', t: 'Pump', i: 'power' }, { k: 'plan', t: 'Schedule', i: 'clock' }, { k: 'alerts', t: 'Alerts', i: 'alert' }, { k: 'help', t: 'Help', i: 'help' }, { k: 'devices', t: 'My pumps', i: 'device' }];
   constructor() { this.load(); }
   ngOnDestroy() { clearInterval(this.poll); this.stop(); }
@@ -176,10 +182,10 @@ export class Phone implements OnDestroy {
   addSchedule() { this.api.post<View>(`/farmer/devices/${this.sel()}/schedules`, { days: this.pickDays(), start: this.start, minutes: this.minutes }).subscribe({ next: x => { this.v.set(x); this.flash('Schedule saved'); }, error: e => this.api.fail(e) }); }
   toggle(s: Sch) { this.api.post<View>(`/farmer/devices/${this.sel()}/schedules/${s.id}/toggle`, {}).subscribe({ next: x => this.v.set(x), error: e => this.api.fail(e) }); }
   remove(s: Sch) { this.api.delete<View>(`/farmer/devices/${this.sel()}/schedules/${s.id}`).subscribe({ next: x => { this.v.set(x); this.flash('Schedule deleted'); }, error: e => this.api.fail(e) }); }
-  report(k: string) {
+  report() {
     this.busy.set(true);
-    this.api.post<{ created: boolean; ref: string }>('/farmer/report', { channel: k, serial: this.v()?.serial }).subscribe({
-      next: r => { this.busy.set(false); this.flash(r.created ? `Complaint sent. Ticket ${r.ref} created.` : `Added to your open ticket ${r.ref}.`); this.load(); }, error: e => { this.busy.set(false); this.api.fail(e); } });
+    this.api.post<{ reply: string }>('/farmer/whatsapp', { text: `${this.problem.trim()} (${this.v()?.serial})`, channel: 'APP' }).subscribe({
+      next: r => { this.busy.set(false); this.problem = ''; this.flash(r.reply); this.load(); }, error: e => { this.busy.set(false); this.api.fail(e); } });
   }
   register() {
     this.api.post<{ id: number; serial: string; model: string }>('/farmer/devices', { serial: this.serial, purchase_date: this.purchase, village: this.village }).subscribe({

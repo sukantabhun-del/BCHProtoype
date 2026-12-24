@@ -1,7 +1,9 @@
 import random
 from uuid import uuid4
 from contextlib import asynccontextmanager
+import os
 import re
+import secrets
 from datetime import date, datetime, timedelta
 from fastapi import FastAPI, Depends, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from .models import *
-from . import services as svc, iot, cases
+from . import services as svc, iot, cases, whatsapp
 from .seed import seed, LOCATIONS
 
 
@@ -802,3 +804,46 @@ def txns(db: Session = Depends(get_db), u: User = Depends(need("ADMIN", "SERVICE
         q = q.where(StockTxn.station_id == u.station_id)
     return [{"kind": x.kind, "qty": x.qty, "station": db.get(Station, x.station_id).name, "part": db.get(Part, x.part_id).name,
              "ticket_id": x.ticket_id, "at": x.at} for x in db.scalars(q)]
+
+
+# ---------- WhatsApp pump control ----------
+class WaIn(BaseModel):
+    phone: str = Field(pattern=r"^\+?\d{10,13}$")
+    text: str = Field(min_length=1, max_length=500)
+    external_id: str = Field(min_length=1, max_length=80)
+
+
+class WaTest(BaseModel):
+    phone: str = Field(pattern=r"^\+?\d{10,13}$")
+    text: str = Field(min_length=1, max_length=500)
+
+
+@app.post("/api/whatsapp/webhook")  # for the WhatsApp provider; closed until BCH_WEBHOOK_SECRET is set
+def wa_webhook(body: WaIn, db: Session = Depends(get_db), x_webhook_secret: str = Header(default="")):
+    secret = os.getenv("BCH_WEBHOOK_SECRET")
+    if not secret:
+        raise HTTPException(503, "WhatsApp is not configured")
+    if not secrets.compare_digest(x_webhook_secret.encode(), secret.encode()):
+        raise HTTPException(401, "Invalid webhook secret")
+    return whatsapp.handle(db, body.phone, body.text, body.external_id)
+
+
+@app.post("/api/whatsapp/simulate")  # demo only
+def wa_simulate(body: WaTest, db: Session = Depends(get_db), u: User = Depends(need("ADMIN"))):
+    return whatsapp.handle(db, body.phone, body.text)
+
+
+class WaSay(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+    channel: str = Field(default="WHATSAPP", pattern="^(WHATSAPP|SMS|IVR|APP)$")
+
+
+@app.post("/api/farmer/whatsapp")  # the chat on the farmer screen: the number comes from the signed-in account
+def wa_farmer(body: WaSay, db: Session = Depends(get_db), u: User = Depends(need("FARMER"))):
+    return whatsapp.handle(db, db.get(Farmer, u.farmer_id).phone, body.text, channel=body.channel)
+
+
+@app.get("/api/whatsapp/log")
+def wa_log(db: Session = Depends(get_db), u: User = Depends(need("ADMIN"))):
+    return [{"id": x.id, "phone": x.phone, "text": x.text, "reply": x.reply, "at": x.at}
+            for x in db.scalars(select(WaLog).order_by(WaLog.id.desc()).limit(50))]

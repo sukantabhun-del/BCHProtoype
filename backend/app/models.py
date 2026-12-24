@@ -1,20 +1,15 @@
-
 from datetime import date, datetime
-from sqlalchemy import ForeignKey, String, Integer, Float, Date, DateTime, Boolean, Text, create_engine
+from sqlalchemy import ForeignKey, String, Integer, Float, Date, DateTime, Boolean, Text, UniqueConstraint, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 import os
-
 DB_URL = os.getenv("BCH_DB_URL", "sqlite:///./bch_demo_v3.db")
-
-if DB_URL.startswith("postgres://"):
-    DB_URL = DB_URL.replace("postgres://", "postgresql+psycopg://", 1)
-elif DB_URL.startswith("postgresql://"):
-    DB_URL = DB_URL.replace("postgresql://", "postgresql+psycopg://", 1)
-
-connect_args = {"check_same_thread": False} if DB_URL.startswith("sqlite") else {}
-
-engine = create_engine(DB_URL, connect_args=connect_args)
+if DB_URL.startswith("sqlite"):
+    engine = create_engine(DB_URL, connect_args={"check_same_thread": False})  # local demo
+else:
+    # Postgres (Neon) on Vercel: no pool kept between serverless calls, drop dead connections
+    from sqlalchemy.pool import NullPool
+    engine = create_engine(DB_URL, poolclass=NullPool, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
@@ -280,3 +275,23 @@ class PumpSensor(Base):
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), primary_key=True)
     water: Mapped[str] = mapped_column(String(8), default="AUTO")  # AUTO | NORMAL | LOW | NONE
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class DeviceMember(Base):
+    """Extra phone numbers the owner allows to run a pump over WhatsApp."""
+    __tablename__ = "device_members"
+    __table_args__ = (UniqueConstraint("product_id", "phone"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
+    phone: Mapped[str] = mapped_column(String(10))  # last 10 digits
+
+
+class WaLog(Base):
+    """Every WhatsApp message and the reply. `external_id` stops a redelivery running a command twice."""
+    __tablename__ = "wa_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    external_id: Mapped[str] = mapped_column(String(80), unique=True)
+    phone: Mapped[str] = mapped_column(String(20))
+    text: Mapped[str] = mapped_column(Text)
+    reply: Mapped[str] = mapped_column(Text, default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
